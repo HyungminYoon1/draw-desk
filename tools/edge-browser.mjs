@@ -114,13 +114,25 @@ export async function runEdges(browser,baseURL,tag="final"){
   });
   await check("320px zoom field shows its full numeric value",async page=>{
     await page.setViewportSize({width:320,height:1000});
-    for(const value of ["5","28.2","100","1600"]){
+    await page.locator("#fit").click();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    for(const value of ["5","28.2","100","1599.9","1600"]){
       await field(page,"#zoom",value);
       const fit=await page.locator("#zoom").evaluate(input=>{
         const s=getComputedStyle(input),ctx=document.createElement("canvas").getContext("2d");ctx.font=s.font;
-        return {value:input.value,text:ctx.measureText(input.value).width,available:input.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-16};
+        return {
+          value:input.value,
+          valid:input.validity.valid,
+          scrollWidth:input.scrollWidth,
+          clientWidth:input.clientWidth,
+          text:ctx.measureText(input.value).width,
+          available:input.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-16
+        };
       });
       await page.screenshot({path:resolve(out,tag+"-zoom-"+value+".png")});
+      assert.equal(fit.value,value,"zoom keeps the entered percentage");
+      assert(fit.valid,"zoom "+value+" must be a valid percentage");
+      assert(fit.scrollWidth<=fit.clientWidth+1,"zoom "+value+" must fit without internal scrolling");
       assert(fit.text<=fit.available,"zoom "+fit.value+" needs "+fit.text+"px but has "+fit.available+"px (native spinner reserved)");
     }
   });

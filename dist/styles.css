@@ -188,10 +188,11 @@ header {
   gap: 3px;
   font-size: 11px;
 }
-.view-actions label input {
-  width: 52px;
+.view-actions input[type="number"] {
+  width: 7em;
   padding: 6px 4px;
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-align: right;
   border: 1px solid var(--line);
   background: var(--paper);
@@ -696,9 +697,6 @@ dialog p[role="status"] {
   .view-actions > button {
     font-size: 10px;
     padding: 6px 5px;
-  }
-  .view-actions label input {
-    width: 66px;
   }
   .workshop {
     grid-template-columns: 47px minmax(0, 1fr);
