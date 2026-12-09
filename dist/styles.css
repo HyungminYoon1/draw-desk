@@ -99,6 +99,10 @@ header {
   letter-spacing: 1px;
   white-space: nowrap;
 }
+.brand h1 {
+  margin: 0;
+  font: inherit;
+}
 .brand small {
   display: block;
   font-size: 10px;
