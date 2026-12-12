@@ -735,3 +735,7 @@ dialog p[role="status"] {
 @media (max-width: 380px) {
   .properties .layer-section { grid-row: auto; }
 }
+
+.lab-footer { margin: 0; padding: 0 16px 8px; text-align: right; color: inherit; }
+.lab-return { display: inline-flex; align-items: center; min-height: 44px; font: 600 12px/1.4 system-ui, sans-serif; letter-spacing: normal; color: inherit; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 1001px) { .lab-footer { display: none; } }
