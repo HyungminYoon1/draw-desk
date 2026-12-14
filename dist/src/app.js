@@ -39,6 +39,7 @@ let doc,
   dirty = false,
   newMode = false;
 let importGeneration = 0;
+let baseline, conflict = false, saveNumber = 0;
 // A late file read must not discard even an input that has not blurred yet.
 document.addEventListener("input", () => { importGeneration++; });
 const pointers = new Map(),
@@ -115,7 +116,7 @@ function sample() {
   return d;
 }
 try {
-  const raw = localStorage.getItem(KEY);
+  const raw = baseline = localStorage.getItem(KEY);
   if (raw) {
     doc = parseDocument(raw);
     if (!doc) {
@@ -137,27 +138,50 @@ const selected = () =>
   doc.layers.flatMap((l) => l.items).find((i) => i.id === selectedId) || null;
 const owner = (i) =>
   doc.layers.find((l) => l.items.some((x) => x.id === i?.id));
+function showConflict() {
+  conflict = true;
+  $("load-latest").hidden = false;
+  $("save-state").textContent = "다른 탭에서 변경 · 파일 저장 필요";
+  notice("자동 저장을 멈췄습니다. 이 그림은 ‘작업 파일 저장’으로 보관하세요.");
+}
 function saveLocal() {
-  const raw = JSON.stringify(doc),
-    size = new TextEncoder().encode(raw).length;
+  const number = ++saveNumber;
+  if (conflict) return showConflict();
   if (storageBlocked) {
     $("save-state").textContent = "자동 저장 불가 · 파일 저장 필요";
     return;
   }
-  if (size > LIMITS.autosave) {
+  const raw = JSON.stringify(doc);
+  if (new TextEncoder().encode(raw).length > LIMITS.autosave) {
     $("save-state").textContent = "4MB 초과 · 파일 저장 필요";
     return;
   }
-  try {
-    localStorage.setItem(KEY, raw);
-    if (localStorage.getItem(KEY) !== raw) throw new Error("Readback");
-    dirty = false;
-    $("save-state").textContent = "이 브라우저에 저장됨";
-  } catch {
+  function failed() {
+    if (number !== saveNumber || conflict) return;
     storageBlocked = true;
     $("save-state").textContent = "저장 공간 사용 불가 · 파일 저장 필요";
   }
+  const write = () => {
+    if (number !== saveNumber || conflict) return;
+    try {
+      // A storage event can arrive after the user's next edit.
+      if (localStorage.getItem(KEY) !== baseline) return showConflict();
+      localStorage.setItem(KEY, raw);
+      if (localStorage.getItem(KEY) !== raw) return showConflict();
+      baseline = raw;
+      dirty = false;
+      $("save-state").textContent = "이 브라우저에 저장됨";
+    } catch { failed(); }
+  };
+  $("save-state").textContent = "저장 중…";
+  if (navigator.locks) navigator.locks.request(KEY, write).catch(failed);
+  else write();
 }
+$("load-latest").addEventListener("click", () => {
+  if (!confirm("현재 탭의 작업을 닫고 이 브라우저에 저장된 최신본을 열까요? 필요한 그림은 먼저 작업 파일로 저장하세요.")) return;
+  dirty = false;
+  location.reload();
+});
 function commit() {
   importGeneration++;
   try {
@@ -1149,8 +1173,10 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 window.addEventListener("storage", (event) => {
-  if (event.key === KEY)
-    notice("다른 탭에서 저장한 문서가 있습니다. 이 화면의 작업은 유지됩니다.");
+  if (event.key !== KEY && event.key !== null) return;
+  try {
+    if (localStorage.getItem(KEY) !== baseline) showConflict();
+  } catch { showConflict(); }
 });
 $("save-state").textContent = storageBlocked
   ? "자동 저장 불가 · 파일 저장 필요"

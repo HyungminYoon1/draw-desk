@@ -180,6 +180,11 @@ header {
   font-size: 20px;
   padding: 2px 12px;
 }
+#load-latest {
+  flex: none;
+  font-size: 12px;
+  padding: 4px 8px;
+}
 .history-actions span {
   font-size: 11px;
   color: #728588;
