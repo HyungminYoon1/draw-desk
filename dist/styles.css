@@ -620,6 +620,17 @@ dialog p[role="status"] {
   .view-actions {
     width: 100%;
     justify-content: space-between;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  #zoom-out, #zoom-in {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .swatches button {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
   }
   .view-actions label {
     gap: 2px;
