@@ -170,7 +170,7 @@ function saveLocal() {
       if (localStorage.getItem(KEY) !== raw) return showConflict();
       baseline = raw;
       dirty = false;
-      $("save-state").textContent = "이 브라우저에 저장됨";
+      if (!titleOwner) $("save-state").textContent = "이 브라우저에 저장됨";
     } catch { failed(); }
   };
   $("save-state").textContent = "저장 중…";
@@ -205,7 +205,7 @@ function update(fn) {
 }
 function sync() {
   if (!doc.layers.some((l) => l.id === layerId)) layerId = doc.layers.at(-1).id;
-  $("title").value = doc.title;
+  if (titleOwner !== doc) $("title").value = doc.title;
   $("undo").disabled = !history.back.length;
   $("redo").disabled = !history.forward.length;
   $("document-size").textContent = `${doc.width} × ${doc.height} px`;
@@ -879,9 +879,41 @@ function redo() {
 }
 $("undo").addEventListener("click", undo);
 $("redo").addEventListener("click", redo);
-$("title").addEventListener("change", () =>
-  update(() => (doc.title = $("title").value)),
-);
+// Coalesce title edits into a single history entry. Never commit a partial IME syllable.
+const titleInput = $("title");
+let titleTimer, composingTitle = false, titleOwner = null;
+function commitTitle() {
+  clearTimeout(titleTimer);
+  if (composingTitle || !titleOwner) return;
+  const owner = titleOwner;
+  titleOwner = null;
+  if (owner !== doc) return;
+  const value = titleInput.value;
+  if (!value.trim()) {
+    titleInput.value = owner.title;
+    $("save-state").textContent = "기존 제목 유지";
+    return;
+  }
+  if (value === owner.title) {
+    $("save-state").textContent = "제목 변경 없음";
+    return;
+  }
+  update(() => (owner.title = value));
+}
+function queueTitle() {
+  clearTimeout(titleTimer);
+  titleOwner = doc;
+  $("save-state").textContent = "제목 편집 중…";
+  if (!composingTitle && titleInput.value.trim()) titleTimer = setTimeout(commitTitle, 320);
+}
+titleInput.addEventListener("compositionstart", () => { composingTitle = true; queueTitle(); });
+titleInput.addEventListener("compositionend", () => { composingTitle = false; queueTitle(); });
+titleInput.addEventListener("input", queueTitle);
+titleInput.addEventListener("change", commitTitle);
+titleInput.addEventListener("blur", commitTitle);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && titleInput.value.trim()) commitTitle();
+});
 document.addEventListener("keydown", (event) => {
   if (
     /INPUT|SELECT|TEXTAREA/.test(event.target.tagName) ||
@@ -1167,7 +1199,7 @@ $("export-svg").addEventListener("click", () => {
     "SVG 다운로드 요청 완료 · 글꼴은 열람 기기의 기본 글꼴을 사용합니다.";
 });
 window.addEventListener("beforeunload", (event) => {
-  if (dirty) {
+  if (dirty || titleOwner) {
     event.preventDefault();
     event.returnValue = "";
   }

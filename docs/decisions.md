@@ -29,3 +29,7 @@ Context: artwork can be large and should not be uploaded or silently dropped. Op
 ## D03 — Move pattern creation into a real editable layer
 
 Context: SENSE LAB pattern studio did not test sensory ability. Options: retain a toy, discard creation, or integrate generated art with drawing layers. Decision: deterministic seeded attract/repel trajectories or radial/harmonic patterns become vector strokes on a normal named layer. User sets point count/iterations/force/trail palette; can undo, modify opacity, combine with drawing and export high resolution. Rationale: coherent creative purpose and editable output. Affected: pattern model/UI/render. Review: finite bounds, varied seeds and exported strokes match the document.
+
+## 2026-12-23 · 제목 입력 저장 시점
+
+입력란을 벗어나기 전까지 이전 제목에 대한 저장 완료 메시지가 남았다. 매 글자마다 전체 작업을 저장하면 한글 조합과 실행 취소 이력이 깨질 수 있다. dist/src/app.js에서 조합이 끝난 뒤 320ms 동안 입력이 없거나 입력을 마치면 기존 편집·저장 절차를 실행한다. 기존 저장 형식과 충돌 검사를 유지한다. 다른 탭에서 읽은 제목과 조합 중간 상태를 점검한다.
