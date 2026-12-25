@@ -42,4 +42,33 @@ export const checks = {
     await page.reload();
     assert.equal(await savedX(() => page.click("#save-file")), 620);
   },
+  async I02(page) {
+    page.removeAllListeners("dialog");
+    page.once("dialog", d => d.accept("저장된 문구"));
+    await page.click('[data-tool="text"]');
+    const canvas = page.locator("#canvas"), box = await canvas.boundingBox();
+    await canvas.click({position:{x:box.width * .35, y:box.height * .46}});
+    const value = doc => doc.layers.flatMap(l => l.items).find(i => i.type === "text").text;
+    const field = page.locator("#selected-text");
+    const expected = "변경한 문구";
+    const downloads = [];
+    page.on("download", d => downloads.push(d));
+    const read = async action => {
+      const [file] = await Promise.all([page.waitForEvent("download"), action()]);
+      return value(JSON.parse(await readFile(await file.path(), "utf8")));
+    };
+    await page.waitForFunction(() => document.querySelector("#save-state").textContent.includes("저장됨"));
+    await field.fill(String(expected));
+    assert.doesNotMatch(await page.innerText("#save-state"), /저장됨/);
+    assert(await page.evaluate(() => !dispatchEvent(new Event("beforeunload",{cancelable:true}))));
+    await field.dispatchEvent("keydown", {key:"s",ctrlKey:true,isComposing:true});
+    assert.equal(await field.inputValue(), expected);
+    for (const key of ["Control+s", "Meta+s"]) {
+      assert.equal(await read(() => field.press(key)), expected);
+    }
+    assert.equal(downloads.length, 2);
+    await page.waitForFunction(() => document.querySelector("#save-state").textContent.includes("저장됨"));
+    await page.reload();
+    assert.equal(await read(() => page.click("#save-file")), expected);
+  },
 };

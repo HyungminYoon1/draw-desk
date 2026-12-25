@@ -171,7 +171,7 @@ function saveLocal() {
       if (localStorage.getItem(KEY) !== raw) return showConflict();
       baseline = raw;
       dirty = false;
-      if (!titleOwner && !pendingName && !pendingTransform) $("save-state").textContent = "이 브라우저에 저장됨";
+      if (!titleOwner && !pendingName && !pendingTransform && !pendingText) $("save-state").textContent = "이 브라우저에 저장됨";
     } catch { failed(); }
   };
   $("save-state").textContent = "저장 중…";
@@ -264,7 +264,7 @@ function sync() {
     if (item.type === "rect" || item.type === "ellipse")
       $("fill-shapes").checked = item.fill !== "none";
     $("selected-text-label").hidden = item.type !== "text";
-    if(item.type === "text") { $("selected-text").value=item.text; $("font").value=item.font; $("font-size").value=item.fontSize; }
+    if(item.type === "text") { if (!pendingText) textInput.value=item.text; $("font").value=item.font; $("font-size").value=item.fontSize; }
     for(const id of ["select-x","select-y","select-width","select-height","select-angle","selected-text","duplicate","delete-object"])$(id).disabled=owner(item).locked;
   }
   $("opacity-value").value = Math.round(Number($("opacity").value) * 100) + "%";
@@ -428,7 +428,25 @@ function applyStyle(save = false, field) {
   }
 }
 function updateTextBounds(item){const ctx=canvas.getContext('2d');ctx.font=`${item.fontSize}px ${item.font}`;const lines=item.text.split('\n');item.width=Math.max(.1,...lines.map(line=>ctx.measureText(line).width));item.height=item.fontSize*1.2*lines.length;}
-$('selected-text').addEventListener('change',()=>{const i=selected();if(!i||i.type!=='text'||owner(i).locked)return;update(()=>{i.text=$('selected-text').value;updateTextBounds(i);});});
+const textInput = $("selected-text");
+let pendingText = null, composingText = false;
+textInput.addEventListener("compositionstart", () => { composingText = true; });
+textInput.addEventListener("compositionend", () => { composingText = false; });
+textInput.addEventListener("input", () => {
+  pendingText = selected();
+  $("save-state").textContent = "글자 편집 중…";
+});
+function commitText() {
+  if (!pendingText) return true;
+  const item = pendingText, value = textInput.value;
+  if (composingText || item !== selected() || item.type !== "text" || owner(item).locked) return false;
+  pendingText = null;
+  update(() => { item.text = value; updateTextBounds(item); });
+  return selected()?.text === value;
+}
+textInput.addEventListener("change", commitText);
+textInput.addEventListener("blur", commitText);
+textInput.addEventListener("keydown", saveObjectShortcut);
 for (const id of [
   "color",
   "size",
@@ -764,12 +782,13 @@ for (const [id, key] of [
     sync();
     $("save-state").textContent = "입력값을 확인하세요. 기존 개체 값을 유지했습니다.";
   });
-  field.addEventListener("keydown", event => {
-    if (event.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey) return;
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
-    event.preventDefault();
-    if (!event.repeat) saveProject();
-  });
+  field.addEventListener("keydown", saveObjectShortcut);
+}
+function saveObjectShortcut(event) {
+  if (event.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  if (!event.repeat) saveProject();
 }
 function deleteObject() {
   const i = selected();
@@ -1098,7 +1117,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 function saveProject() {
-  if (!commitTransform()) {
+  if (!commitText() || !commitTransform()) {
     $("save-state").textContent = "개체 값을 확인한 뒤 저장하세요.";
     return;
   }
@@ -1255,7 +1274,7 @@ $("export-svg").addEventListener("click", () => {
     "SVG 다운로드 요청 완료 · 글꼴은 열람 기기의 기본 글꼴을 사용합니다.";
 });
 window.addEventListener("beforeunload", (event) => {
-  if (dirty || titleOwner || pendingName || pendingTransform) {
+  if (dirty || titleOwner || pendingName || pendingTransform || pendingText) {
     event.preventDefault();
     event.returnValue = "";
   }
