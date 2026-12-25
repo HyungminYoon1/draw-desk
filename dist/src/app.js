@@ -6,6 +6,7 @@ import {
   dimensions,
   parseDocument,
   validateDocument,
+  validTransform,
   History,
   localBounds,
   center,
@@ -170,7 +171,7 @@ function saveLocal() {
       if (localStorage.getItem(KEY) !== raw) return showConflict();
       baseline = raw;
       dirty = false;
-      if (!titleOwner && !pendingName) $("save-state").textContent = "이 브라우저에 저장됨";
+      if (!titleOwner && !pendingName && !pendingTransform) $("save-state").textContent = "이 브라우저에 저장됨";
     } catch { failed(); }
   };
   $("save-state").textContent = "저장 중…";
@@ -730,37 +731,46 @@ canvas.addEventListener("pointercancel", (e) => finishPointer(e, true));
 canvas.addEventListener("lostpointercapture", (e) => {
   if (gesture?.id === e.pointerId) finishPointer(e, true);
 });
+let pendingTransform = null;
+function commitTransform() {
+  if (!pendingTransform) return true;
+  const { field, key, item } = pendingTransform;
+  const v = field.valueAsNumber;
+  if (!item || item !== selected() || owner(item).locked || !Number.isFinite(v) || field.validity.rangeUnderflow) return false;
+  const b = localBounds(item), c = center(item);
+  const value = { x: v - c.x, y: v - c.y, sx: v / b.width, sy: v / b.height, angle: v }[key];
+  const transform = { ...item.transform, [key]: value };
+  if (!validTransform(transform)) return false;
+  pendingTransform = null;
+  update(() => { item.transform = transform; });
+  return selected()?.transform[key] === value;
+}
+
 for (const [id, key] of [
   ["select-x", "x"],
   ["select-y", "y"],
   ["select-width", "sx"],
   ["select-height", "sy"],
   ["select-angle", "angle"],
-])
-  $(id).addEventListener("change", () => {
-    const i = selected();
-    if (!i || owner(i).locked) return;
-    const v = Number($(id).value),
-      b = localBounds(i),
-      c = center(i);
-    if (!Number.isFinite(v)) {
-      sync();
-      return;
-    }
-    update(
-      () =>
-        (i.transform[key] =
-          key === "x"
-            ? v - c.x
-            : key === "y"
-              ? v - c.y
-              : key === "sx"
-                ? v / b.width
-                : key === "sy"
-                  ? v / b.height
-                  : v),
-    );
+]) {
+  const field = $(id);
+  field.addEventListener("input", () => {
+    pendingTransform = { field, key, item: selected() };
+    $("save-state").textContent = "개체 편집 중…";
   });
+  field.addEventListener("blur", () => {
+    if (pendingTransform?.field !== field || commitTransform()) return;
+    pendingTransform = null;
+    sync();
+    $("save-state").textContent = "입력값을 확인하세요. 기존 개체 값을 유지했습니다.";
+  });
+  field.addEventListener("keydown", event => {
+    if (event.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey) return;
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+    event.preventDefault();
+    if (!event.repeat) saveProject();
+  });
+}
 function deleteObject() {
   const i = selected();
   if (!i || owner(i).locked) return;
@@ -1088,6 +1098,10 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 function saveProject() {
+  if (!commitTransform()) {
+    $("save-state").textContent = "개체 값을 확인한 뒤 저장하세요.";
+    return;
+  }
   if (gesture?.id != null) finishPointer({ pointerId: gesture.id });
   download(
     new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
@@ -1241,7 +1255,7 @@ $("export-svg").addEventListener("click", () => {
     "SVG 다운로드 요청 완료 · 글꼴은 열람 기기의 기본 글꼴을 사용합니다.";
 });
 window.addEventListener("beforeunload", (event) => {
-  if (dirty || titleOwner || pendingName) {
+  if (dirty || titleOwner || pendingName || pendingTransform) {
     event.preventDefault();
     event.returnValue = "";
   }

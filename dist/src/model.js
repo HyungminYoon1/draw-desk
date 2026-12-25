@@ -12,6 +12,10 @@ export const LIMITS = Object.freeze({
 export const BLENDS = ["normal", "multiply", "screen", "overlay"];
 const colors = /^#[0-9a-fA-F]{6}$/;
 const finite = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+export function validTransform(t) {
+  return !!t && finite(t.x, -32768, 32768) && finite(t.y, -32768, 32768) &&
+    finite(t.sx, 0.01, 32) && finite(t.sy, 0.01, 32) && finite(t.angle, -36000, 36000);
+}
 export function uid() {
   return crypto.randomUUID();
 }
@@ -157,12 +161,7 @@ export function parseDocument(raw) {
           !colors.test(i.color) ||
           !finite(i.size, 0.1, 512) ||
           !finite(i.opacity, 0, 1) ||
-          !i.transform ||
-          !finite(i.transform.x, -32768, 32768) ||
-          !finite(i.transform.y, -32768, 32768) ||
-          !finite(i.transform.sx, 0.01, 32) ||
-          !finite(i.transform.sy, 0.01, 32) ||
-          !finite(i.transform.angle, -36000, 36000)
+          !validTransform(i.transform)
         )
           return null;
         const item = {
