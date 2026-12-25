@@ -170,7 +170,7 @@ function saveLocal() {
       if (localStorage.getItem(KEY) !== raw) return showConflict();
       baseline = raw;
       dirty = false;
-      if (!titleOwner) $("save-state").textContent = "이 브라우저에 저장됨";
+      if (!titleOwner && !pendingName) $("save-state").textContent = "이 브라우저에 저장됨";
     } catch { failed(); }
   };
   $("save-state").textContent = "저장 중…";
@@ -213,7 +213,7 @@ function sync() {
     `${doc.layers.length} 레이어 · ${doc.layers.reduce((n, l) => n + l.items.length, 0)} 개체`;
   $("zoom").value = Number((camera.zoom * 100).toFixed(1));
   const l = activeLayer();
-  $("layer-name").value = l.name;
+  if (!pendingName) $("layer-name").value = l.name;
   $("layer-opacity").value = l.opacity;
   $("layer-opacity-value").value = Math.round(l.opacity * 100) + "%";
   $("blend").value = l.blend;
@@ -803,9 +803,42 @@ $("add-layer").addEventListener("click", () => {
     selectedId = null;
   });
 });
-$("layer-name").addEventListener("change", () =>
-  update(() => (activeLayer().name = $("layer-name").value)),
-);
+const nameInput = $("layer-name");
+let composingName = false;
+nameInput.addEventListener("compositionstart", () => { composingName = true; });
+nameInput.addEventListener("compositionend", () => { composingName = false; });
+nameInput.addEventListener("input", () => {
+  pendingName = activeLayer();
+  $("save-state").textContent = "이름 편집 중…";
+});
+function commitName() {
+  const owner = pendingName;
+  if (!owner) return true;
+  if (composingName || !nameInput.value.trim() || owner !== activeLayer()) return false;
+  const value = nameInput.value;
+  pendingName = null;
+  if (owner.name === value) {
+    $("save-state").textContent = "이름 변경 없음";
+    return true;
+  }
+  update(() => (owner.name = value));
+  return activeLayer().name === value;
+}
+nameInput.addEventListener("blur", () => {
+  if (!commitName()) {
+    pendingName = null;
+    nameInput.value = activeLayer().name;
+    $("save-state").textContent = "기존 이름 유지";
+  }
+});
+nameInput.addEventListener("keydown", event => {
+  if (event.isComposing || composingName || event.keyCode === 229 || event.altKey || event.shiftKey) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (commitName()) $("save-file").click();
+  else $("save-state").textContent = "이름을 입력한 뒤 저장하세요.";
+});
 $("layer-opacity").addEventListener("input", () => {
   activeLayer().opacity = Number($("layer-opacity").value);
   $("layer-opacity-value").value =
@@ -881,6 +914,7 @@ $("undo").addEventListener("click", undo);
 $("redo").addEventListener("click", redo);
 // Coalesce title edits into a single history entry. Never commit a partial IME syllable.
 const titleInput = $("title");
+let pendingName = null;
 let titleTimer, composingTitle = false, titleOwner = null;
 function commitTitle() {
   clearTimeout(titleTimer);
@@ -1207,7 +1241,7 @@ $("export-svg").addEventListener("click", () => {
     "SVG 다운로드 요청 완료 · 글꼴은 열람 기기의 기본 글꼴을 사용합니다.";
 });
 window.addEventListener("beforeunload", (event) => {
-  if (dirty || titleOwner) {
+  if (dirty || titleOwner || pendingName) {
     event.preventDefault();
     event.returnValue = "";
   }
